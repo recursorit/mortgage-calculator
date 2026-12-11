@@ -75,21 +75,13 @@
 - Use `content-visibility: auto` for large schedule sections to reduce render cost.
 - Keep PDF library code out of the initial bundle via dynamic `import()`.
 
-## Firebase (optional): Auth + scenario sync
+## Broker workspace and sharing
 
-If configured, the app supports Google sign-in and syncing scenarios to Firestore.
-
-- Firebase setup helpers
-  - `src/lib/firebase.ts` – initializes Firebase from `PUBLIC_FIREBASE_*` env vars.
-- Auth + sync
-  - `src/auth/AuthProvider.tsx` – listens to auth state, loads scenarios on login, and debounced-saves scenarios on change.
-  - `src/auth/authContext.ts` + `src/auth/useAuth.ts` – context + hook.
-- Storage model
-  - Firestore document: `users/{uid}`
-  - Fields: `scenarios: Scenario[]`, `updatedAt: serverTimestamp()`
-- UX feedback
-  - Header shows a small pill after the first write: `Saving…` / `Synced` / `Sync error`.
-  - On error, the pill tooltip shows the Firebase error string.
+- The original mortgage calculator still persists its scenarios in browser storage.
+- A Node HTTP server serves the app and a same-origin API. SQLite persists broker sessions and immutable report snapshots.
+- The editor authenticates using a deployment secret; the browser holds an HTTP-only session cookie. A client opens a report by opaque token without an account.
+- Buyer, seller and move-up calculations are pure functions. The browser download and optional zipForm upload use the same PDF document template.
+- Optional vendor adapters run server-side and are disabled until configured. Verify the destination and explicitly confirm any third-party write. See [Broker integrations](BROKER_INTEGRATIONS.md).
 
 ## Printing policy
 

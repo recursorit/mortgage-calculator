@@ -488,7 +488,7 @@ export function InputsPanel() {
 
         <LabeledField
           label={interestType === 'arm' ? 'Initial rate' : 'Interest rate'}
-          hint="APR %"
+          hint="Annual interest rate (%)"
         >
           <Input
             inputMode="decimal"
@@ -664,7 +664,7 @@ export function InputsPanel() {
 
                         <LabeledField
                           label={idx === 0 ? 'New rate' : 'Rate'}
-                          hint="APR %"
+                          hint="Annual interest rate (%)"
                         >
                           <Input
                             inputMode="decimal"

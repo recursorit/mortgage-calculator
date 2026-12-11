@@ -4,33 +4,22 @@ These diagrams reflect the current UX and component architecture.
 
 Tip: GitHub renders Mermaid diagrams automatically in Markdown.
 
-## UX – Sign-in and scenario sync (optional)
+## UX – Publish and revoke a client report
 
 ```mermaid
 sequenceDiagram
-  autonumber
-  participant U as User
-  participant HB as HeaderBar
-  participant AP as AuthProvider
-  participant FA as Firebase Auth
-  participant FS as Firestore
-  participant S as Zustand Store
-
-  U->>HB: Click "Sign in with Google"
-  HB->>AP: signInWithGoogle()
-  AP->>FA: signInWithPopup() / signInWithRedirect()
-  FA-->>AP: Auth state changes
-  AP->>AP: onAuthStateChanged()
-  AP->>FS: getDoc(users/{uid})
-  FS-->>AP: scenarios[]
-  AP->>S: setScenarios(merge local+remote)
-
-  Note over U,HB: After you save a scenario, the header shows sync status.
-  S-->>AP: scenarios changed
-  AP->>AP: debounce 600ms
-  AP->>FS: setDoc(users/{uid}, {scenarios, updatedAt}, merge)
-  FS-->>AP: ok / error
-  AP-->>HB: scenarioSyncStatus = synced / error
+  participant A as Agent
+  participant S as Self-hosted report server
+  participant D as SQLite
+  participant C as Client
+  A->>S: Sign in and create a report snapshot
+  S->>D: Store snapshot and expiry
+  S-->>A: Return revocable client link
+  C->>S: Open client link without an account
+  S->>D: Read active report
+  S-->>C: Display estimate and PDF
+  A->>S: Revoke link
+  S->>D: Delete report snapshot
 ```
 
 ## UX – Save / apply scenario (no page changes)
@@ -67,8 +56,7 @@ flowchart LR
 
   subgraph App
     AR --> HR[HashRouter]
-    HR --> AP["src/auth/AuthProvider.tsx"]
-    AP --> R[Routes]
+    HR --> R[Routes]
   end
 
   subgraph Pages
@@ -103,10 +91,11 @@ flowchart LR
     PDF --> RPDF["src/pdf/MortgageReportPdf.tsx"]
   end
 
-  subgraph FirebaseOptional
-    AP --> FB["src/lib/firebase.ts"]
-    AP --> FS["Firestore users/uid"]
-    HB --> AC["src/auth/useAuth.ts"]
+  subgraph Broker
+    R --> BW["Broker workspace and shared report"]
+    BW --> API["Node HTTP API"]
+    API --> DB["SQLite"]
+    API --> Vendor["Optional authorized CRM, MLS and zipForm connections"]
   end
 ```
 

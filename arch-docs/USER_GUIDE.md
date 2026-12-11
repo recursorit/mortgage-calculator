@@ -21,9 +21,9 @@ Choose either:
 
 Length of the loan in years (e.g., 30).
 
-### Interest rate (APR %)
+### Annual loan interest rate (%)
 
-Annual percentage rate (APR). The app uses a standard fixed-rate amortization model.
+Use the loan interest rate, not APR. The calculator also supports adjustable-rate scenarios.
 
 ### Start month / year
 
@@ -118,9 +118,9 @@ Note: Printing uses the generated PDF (not an HTML print view).
 - On the calculator page, open **Saved scenarios** and choose a scenario to apply it immediately.
 - After applying, the scenario name field updates to that scenario’s name, so you can tweak inputs and re-save without creating duplicates.
 
-### Sync across devices (optional)
+### Saved scenarios vs. shared reports
 
-If Google sign-in is enabled, saved scenarios can be synced to the cloud.
+Calculator scenarios stay in the browser. For a report that can be opened on another device, use **Broker workspace**, prepare a buyer or seller comparison, then choose **Create client link**. Share only with the intended recipient; anyone with the link can view it until expiry or revocation.
 
 ## Disclaimer
 

@@ -1,4 +1,4 @@
-import { addMonths } from './format';
+import { addMonths } from './format.ts';
 
 export type DownPaymentType = 'percent' | 'amount';
 
