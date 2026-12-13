@@ -1,11 +1,17 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { dealSummary, emptyDraft, type DealDraft } from '../lib/dealPlan';
+import {
+  dealSummary,
+  emptyDraft,
+  type DealDraft,
+  type publicDealInputs,
+} from '../lib/dealPlan';
 import './DealWorkspace.css';
 
 type Revision = {
   number: number;
   draftVersion: number;
+  linkGeneration: number;
   state: string;
   expires: number;
 };
@@ -16,7 +22,7 @@ type Deal = {
   revisions: Revision[];
 };
 type DealListEntry = { id: string; title: string; kind: DealDraft['kind'] };
-type ClientInputs = Omit<DealDraft, 'title' | 'confirmedBy'>;
+type ClientInputs = ReturnType<typeof publicDealInputs>;
 type ClientPlan = {
   inputs: ClientInputs;
   totals: ReturnType<typeof dealSummary>;
@@ -288,6 +294,32 @@ export function DealWorkspace({ onOpenNav }: { onOpenNav: () => void }) {
     setReconfirmed(false);
     setLink('');
   }
+  async function share(record: Deal, replacing?: Revision) {
+    await act(async () => {
+      const result = await request<{ token: string; deal: Deal }>(
+        'deals/' + record.id + (replacing ? '/reissue' : '/publish'),
+        'POST',
+        replacing
+          ? {
+              number: replacing.number,
+              linkGeneration: replacing.linkGeneration,
+              acknowledged: true,
+            }
+          : { version: record.version, acknowledged: true },
+      );
+      setRecord(result.deal);
+      setLink(
+        location.origin + location.pathname + '#/deal-plan/' + result.token,
+      );
+      setAllowShare(false);
+      setNotice(
+        replacing
+          ? 'Replacement link created. The old link no longer works.'
+          : 'Client version published. Share the link with your client; publishing does not send it.',
+      );
+    });
+  }
+
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -660,47 +692,38 @@ export function DealWorkspace({ onOpenNav }: { onOpenNav: () => void }) {
                   {dirty ? (
                     <p>Save this draft before publishing.</p>
                   ) : (
-                    !wasPublished && (
-                      <>
-                        <label className="deal-check">
-                          <input
-                            type="checkbox"
-                            checked={allowShare}
-                            onChange={(e) => setAllowShare(e.target.checked)}
-                          />{' '}
-                          Share these financial estimates with anyone who has
-                          the link.
-                        </label>
-                        <button
-                          type="button"
-                          className="deal-primary"
-                          disabled={busy || !allowShare}
-                          onClick={() =>
-                            act(async () => {
-                              const result = await request<{
-                                token: string;
-                                deal: Deal;
-                              }>('deals/' + record.id + '/publish', 'POST', {
-                                version: record.version,
-                              });
-                              setRecord(result.deal);
-                              setLink(
-                                location.origin +
-                                  location.pathname +
-                                  '#/deal-plan/' +
-                                  result.token,
-                              );
-                              setAllowShare(false);
-                              setNotice(
-                                'Client version published. Share the link with your client; publishing does not send it.',
-                              );
-                            })
-                          }
-                        >
-                          Publish client plan
-                        </button>
-                      </>
-                    )
+                    <>
+                      {wasPublished && (
+                        <p>
+                          A replacement link keeps the published numbers
+                          unchanged and disables the old link.
+                        </p>
+                      )}
+                      <label className="deal-check">
+                        <input
+                          type="checkbox"
+                          checked={allowShare}
+                          onChange={(e) => setAllowShare(e.target.checked)}
+                        />
+                        Share these financial estimates with anyone who has the
+                        link.
+                      </label>
+                      <button
+                        type="button"
+                        className="deal-primary"
+                        disabled={busy || !allowShare}
+                        onClick={() =>
+                          share(
+                            record,
+                            wasPublished ? record.revisions[0] : undefined,
+                          )
+                        }
+                      >
+                        {wasPublished
+                          ? 'Replace client link'
+                          : 'Publish client plan'}
+                      </button>
+                    </>
                   )}
                   {link && (
                     <div className="deal-share">
@@ -733,7 +756,10 @@ export function DealWorkspace({ onOpenNav }: { onOpenNav: () => void }) {
                             await request<Deal>(
                               'deals/' + record.id + '/revoke',
                               'POST',
-                              { number: active.number },
+                              {
+                                number: active.number,
+                                linkGeneration: active.linkGeneration,
+                              },
                             ),
                           );
                           setLink('');
@@ -743,9 +769,6 @@ export function DealWorkspace({ onOpenNav }: { onOpenNav: () => void }) {
                     >
                       Revoke active link
                     </button>
-                  )}
-                  {wasPublished && !active && !dirty && (
-                    <p>Edit and save a new draft to publish another link.</p>
                   )}
                   {record.revisions.length > 0 && (
                     <ul className="deal-revisions">

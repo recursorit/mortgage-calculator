@@ -45,7 +45,7 @@ credentials cannot use legacy APIs; a legacy session has no rights to deal data.
   active publication; edits do not affect it until another version is
   published. An old link never redirects to the new one. The newest link can
   be revoked and expires after 30 days. Links are displayed once, with only a
-  hash at rest; if lost, revise and publish a new version.
+  hash at rest. Replace a lost link without editing the plan; replacement invalidates the old address and does not change the snapshot.
 - The client snapshot intentionally excludes the private nickname and
   confirmation name. It includes planning figures, dates and reserve amounts
   with explicit sharing acknowledgment. Anyone holding the link can view it
@@ -54,9 +54,12 @@ credentials cannot use legacy APIs; a legacy session has no rights to deal data.
 - Keep revisions and draft data within the operator's SQLite backup boundary.
   Use SQLite's online backup interface (or stop the process before making an
   offline copy), protect backups and secrets separately, and restore them to a
-  separate test instance before any production pilot. Backups can restore
-  revoked links unless reconciled; invalidate historical link hashes before
-  serving a restored copy on the original public origin.
+  separate test instance before any production pilot. With the service offline,
+  clear `deal_sessions` and mark every active row in `deal_revisions` revoked
+  (increment `link_generation`) on the restored copy before it accepts traffic.
+  This prevents backup restoration from reactivating revoked links. Legacy
+  `sessions` and `reports` have a separate lifecycle; keep the legacy service
+  disabled on the restored copy until those records have also been reconciled.
 
 ## Before piloting with financial data
 
@@ -78,6 +81,21 @@ credentials cannot use legacy APIs; a legacy session has no rights to deal data.
 - No Firebase-only data has been migrated. Do not retire the old account store
   before planning a migration or intentional archival if it contains data
   users need.
+
+## Verification and release gates
+
+| Failure to prevent                                                     | Evidence                                                                                                                  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| A late or unverified same-day sale gets counted as purchase cash       | Funding calculation tests and real Chromium deal flows                                                                    |
+| A buyer or seller sees irrelevant or private fields                    | Signed-out client flows; allowlisted public payload assertion                                                             |
+| Two tabs silently overwrite a draft or double-publish                  | Two-tab browser flow and parallel HTTP submissions                                                                        |
+| A broker loses the link when the publish response drops                | Chromium simulates a committed request with a lost response; replacement preserves the snapshot and disables the old link |
+| An old link isn't safe to revoke                                       | HTTP checks for expiry, replacement, stale actions, and revoked links                                                     |
+| Startup migration or backup loses plan data, or restores revoked links | Subprocess tests using SQLite migration, restart, expiry, a live backup and an isolated restore                           |
+| Credentials from a previous configuration still grant access           | Credential-rotation test; HTTPS cookie configuration test                                                                 |
+
+Not verified: deployed TLS and reverse proxy, Safari/Firefox or assistive technology,
+production load, multi-brokerage permissions, and live vendor access.
 
 Verification: `npm run typecheck`, `npm test`, `npm run build`,
 `npx playwright install chromium` (one-time), `npm run test:browser`.

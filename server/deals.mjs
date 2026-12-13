@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import {
   dealSummary,
   parseDealDraft,
+  publicDealInputs,
   validatePublish,
 } from '../src/lib/dealPlan.ts';
 
@@ -55,6 +56,25 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS one_active_deal_revision ON deal_revisions(deal) WHERE state='active';
   `);
+  // Additive migration from the first deal-workspace build. Past sessions
+  // predate credential binding and are intentionally no longer valid.
+  if (
+    !db
+      .prepare('PRAGMA table_info(deal_sessions)')
+      .all()
+      .some(({ name }) => name === 'credential_version')
+  )
+    db.exec('ALTER TABLE deal_sessions ADD COLUMN credential_version TEXT');
+  if (
+    !db
+      .prepare('PRAGMA table_info(deal_revisions)')
+      .all()
+      .some(({ name }) => name === 'link_generation')
+  )
+    db.exec(
+      'ALTER TABLE deal_revisions ADD COLUMN link_generation INTEGER NOT NULL DEFAULT 1',
+    );
+
   const cleanSessions = () =>
     db.prepare('DELETE FROM deal_sessions WHERE expires<=?').run(Date.now());
   cleanSessions();
@@ -66,9 +86,14 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
     const token = rawSession(req);
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
     const match = db
-      .prepare('SELECT owner FROM deal_sessions WHERE hash=? AND expires>?')
+      .prepare(
+        'SELECT owner, credential_version FROM deal_sessions WHERE hash=? AND expires>?',
+      )
       .get(sha(token), Date.now());
-    return match && credentials.has(match.owner) ? match.owner : null;
+    const current = match && credentials.get(match.owner);
+    return current && sha(current) === match.credential_version
+      ? match.owner
+      : null;
   }
   function readDeal(dealId, owner) {
     const record = db
@@ -80,7 +105,7 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
     const revisions = db
       .prepare(
         `
-      SELECT number, draft_version AS draftVersion, created, expires,
+      SELECT number, draft_version AS draftVersion, created, expires, link_generation AS linkGeneration,
         CASE WHEN state='active' AND expires<=? THEN 'expired' ELSE state END AS state
       FROM deal_revisions WHERE deal=? ORDER BY number DESC`,
       )
@@ -106,9 +131,8 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
     }
   }
   function clientSnapshot(draft) {
-    const { title: _title, confirmedBy: _person, ...clientInputs } = draft;
     return {
-      inputs: clientInputs,
+      inputs: publicDealInputs(draft),
       totals: dealSummary(draft),
       calculationVersion: 1,
     };
@@ -154,11 +178,9 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
           db.prepare('DELETE FROM deal_sessions WHERE hash=?').run(
             sha(rawSession(req)),
           );
-          db.prepare('INSERT INTO deal_sessions VALUES(?,?,?)').run(
-            sha(token),
-            user,
-            now + 8 * hour,
-          );
+          db.prepare(
+            'INSERT INTO deal_sessions (hash,owner,expires,credential_version) VALUES(?,?,?,?)',
+          ).run(sha(token), user, now + 8 * hour, sha(stored));
         });
         res.setHeader('Set-Cookie', cookie(token, (8 * hour) / 1000));
         return json(res, 200, { owner: user });
@@ -223,7 +245,7 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
       return json(res, 201, readDeal(dealId, owner));
     }
     const target = path.match(
-      /^\/api\/deals\/([a-f0-9]{32})(?:\/(publish|revoke))?$/,
+      /^\/api\/deals\/([a-f0-9]{32})(?:\/(publish|revoke|reissue))?$/,
     );
     if (!target) return json(res, 404, { error: 'Not found.' });
     const [, dealId, action] = target;
@@ -272,6 +294,10 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
     }
     if (action === 'publish' && method === 'POST') {
       const input = await body(req);
+      if (input?.acknowledged !== true)
+        throw new BadRequest(
+          'Confirm that anyone with the link can view these estimates.',
+        );
       const result = transact(() => {
         const deal = readDeal(dealId, owner);
         if (
@@ -287,7 +313,7 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
           "UPDATE deal_revisions SET state='superseded' WHERE deal=? AND state='active'",
         ).run(dealId);
         db.prepare(
-          "INSERT INTO deal_revisions VALUES(?,?,?,?,?,?,?,'active')",
+          "INSERT INTO deal_revisions (deal,number,draft_version,token_hash,payload,created,expires,state) VALUES(?,?,?,?,?,?,?,'active')",
         ).run(
           dealId,
           number,
@@ -306,13 +332,56 @@ export function makeDealRoutes(db, { secure, body, json, BadRequest }) {
               'This draft changed or was already shared. Reopen the deal before publishing.',
           });
     }
+    if (action === 'reissue' && method === 'POST') {
+      const input = await body(req);
+      if (input?.acknowledged !== true)
+        throw new BadRequest(
+          'Confirm that anyone with the link can view these estimates.',
+        );
+      const result = transact(() => {
+        const deal = readDeal(dealId, owner);
+        const revision = deal.revisions[0];
+        if (
+          !revision ||
+          deal.version !== revision.draftVersion ||
+          revision.number !== input.number ||
+          revision.linkGeneration !== input.linkGeneration
+        )
+          return null;
+        const token = secret();
+        db.prepare(
+          `
+          UPDATE deal_revisions SET token_hash=?, expires=?, state='active',
+            link_generation=link_generation+1
+          WHERE deal=? AND number=?
+        `,
+        ).run(sha(token), Date.now() + planTtl, dealId, revision.number);
+        return { token, deal: readDeal(dealId, owner) };
+      });
+      return result
+        ? json(res, 201, result)
+        : json(res, 409, {
+            error:
+              'The draft or link changed. Reopen the deal to check the current version.',
+          });
+    }
     if (action === 'revoke' && method === 'POST') {
       const input = await body(req);
-      if (!Number.isSafeInteger(input?.number))
-        throw new BadRequest('Select a plan version.');
-      db.prepare(
-        "UPDATE deal_revisions SET state='revoked' WHERE deal=? AND number=? AND state='active'",
-      ).run(dealId, input.number);
+      if (
+        !Number.isSafeInteger(input?.number) ||
+        !Number.isSafeInteger(input?.linkGeneration)
+      )
+        throw new BadRequest('Select a plan version and link.');
+      const changed = db
+        .prepare(
+          "UPDATE deal_revisions SET state='revoked', link_generation=link_generation+1 WHERE deal=? AND number=? AND link_generation=? AND state='active' AND expires>?",
+        )
+        .run(dealId, input.number, input.linkGeneration, Date.now());
+      if (!changed.changes)
+        return json(res, 409, {
+          error:
+            'That link is no longer active. Reopen the deal to check the current version.',
+        });
       return json(res, 200, readDeal(dealId, owner));
     }
     return json(res, 405, { error: 'Method not allowed.' });

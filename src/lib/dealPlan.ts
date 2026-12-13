@@ -113,6 +113,25 @@ export function parseDealDraft(raw: unknown): DealDraft {
   return draft;
 }
 
+// Deliberately allowlist: adding fields to a private draft must not expose them.
+export function publicDealInputs(draft: DealDraft) {
+  return {
+    kind: draft.kind,
+    salePrice: draft.salePrice,
+    payoff: draft.payoff,
+    saleCosts: draft.saleCosts,
+    concessions: draft.concessions,
+    saleClose: draft.saleClose,
+    proceedsDate: draft.proceedsDate,
+    saleStatus: draft.saleStatus,
+    sameDayVerified: draft.sameDayVerified,
+    funds: draft.funds,
+    reserve: draft.reserve,
+    cashToClose: draft.cashToClose,
+    purchaseClose: draft.purchaseClose,
+  };
+}
+
 export function dealSummary(d: DealDraft) {
   const sellerNet = d.salePrice - d.payoff - d.saleCosts - d.concessions;
   const timing:

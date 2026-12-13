@@ -148,17 +148,258 @@ test('deal access is scoped to the author and stale tabs cannot overwrite a draf
       (await alex.put(target, { data: { draft, version: 1 } })).status(),
     ).toBe(409);
     expect(
-      (await alex.post(target + '/publish', { data: { version: 1 } })).status(),
+      (
+        await alex.post(target + '/publish', {
+          data: { version: 1, acknowledged: true },
+        })
+      ).status(),
     ).toBe(409);
     expect(
-      (await alex.post(target + '/publish', { data: { version: 2 } })).status(),
+      (
+        await alex.post(target + '/publish', {
+          data: { version: 2, acknowledged: true },
+        })
+      ).status(),
     ).toBe(201);
     expect(
-      (await alex.post(target + '/publish', { data: { version: 2 } })).status(),
+      (
+        await alex.post(target + '/publish', {
+          data: { version: 2, acknowledged: true },
+        })
+      ).status(),
     ).toBe(409);
     expect((await alex.post('/api/deals/logout')).status()).toBe(200);
     expect((await alex.get(target)).status()).toBe(401);
   } finally {
     await Promise.all([alex.dispose(), jordan.dispose(), anonymous.dispose()]);
   }
+});
+
+async function startDraft(page, nickname, kind) {
+  await signIn(page);
+  await page.getByRole('button', { name: 'New deal', exact: true }).click();
+  await page.getByLabel('Private deal nickname').fill(nickname);
+  await page.getByLabel('Deal type').selectOption(kind);
+}
+async function fillFields(page, inputs) {
+  for (const [label, value] of Object.entries(inputs))
+    await page.getByLabel(label, { exact: true }).fill(value);
+}
+async function saveDraft(page) {
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Draft saved');
+}
+async function shareLink(page, button = 'Publish client plan') {
+  await page.getByLabel('Share these financial estimates').check();
+  await page.getByRole('button', { name: button, exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(
+    button.startsWith('Replace')
+      ? 'Replacement link created'
+      : 'Client version published',
+  );
+  return page.getByLabel('Client link').inputValue();
+}
+
+test('buyer-only plan omits sale details and reopens the saved draft after reload', async ({
+  page,
+  browser,
+}) => {
+  await startDraft(page, 'Buyer rehearsal', 'buyer');
+  await expect(page.getByText('Sale inputs', { exact: true })).toHaveCount(0);
+  await fillFields(page, {
+    'Cash currently available': '82500.25',
+    'Target cash reserve': '20000',
+    'Purchase cash to close': '65000',
+    'Purchase closing date': '2027-02-13',
+  });
+  await saveDraft(page);
+  await page.reload();
+  await page.getByRole('button', { name: /Buyer rehearsal/ }).click();
+  await expect(page.getByLabel('Cash currently available')).toHaveValue(
+    '82500.25',
+  );
+  const link = await shareLink(page);
+  const client = await browser.newContext();
+  try {
+    const view = await client.newPage();
+    await view.goto(link);
+    await expect(
+      view.getByRole('heading', { name: 'Buying only' }),
+    ).toBeVisible();
+    await expect(view.getByText('$17,500.25', { exact: true })).toBeVisible();
+    await expect(view.getByText('$2,499.75', { exact: true })).toBeVisible();
+    await expect(
+      view.getByText('Estimated seller proceeds', { exact: true }),
+    ).toHaveCount(0);
+  } finally {
+    await client.close();
+  }
+});
+
+test('seller-only plan works on a narrow broker viewport and shows a negative net', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await startDraft(page, 'Seller rehearsal', 'seller');
+  await expect(page.getByText('Purchase inputs', { exact: true })).toHaveCount(
+    0,
+  );
+  await fillFields(page, {
+    'Sale price': '300000',
+    'Loan payoff': '295000',
+    'Selling costs': '8500',
+    'Seller concessions': '1000',
+  });
+  await saveDraft(page);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  const link = await shareLink(page);
+  const client = await browser.newContext({
+    viewport: { width: 360, height: 800 },
+  });
+  try {
+    const view = await client.newPage();
+    await view.goto(link);
+    await expect(
+      view.getByRole('heading', { name: 'Selling only' }),
+    ).toBeVisible();
+    await expect(view.getByText('-$4,500', { exact: true })).toBeVisible();
+    await expect(
+      view.getByText('Cash already available', { exact: true }),
+    ).toHaveCount(0);
+  } finally {
+    await client.close();
+  }
+});
+
+test('same-day proceeds do not fund a purchase until the agent confirms ordering', async ({
+  page,
+}) => {
+  await startDraft(page, 'Same-day rehearsal', 'linked');
+  await fillFields(page, {
+    'Sale price': '400000',
+    'Loan payoff': '280000',
+    'Sale closing date': '2027-05-05',
+    'Sale funds availability date': '2027-05-05',
+    'Purchase closing date': '2027-05-05',
+    'Cash currently available': '50000',
+    'Purchase cash to close': '100000',
+  });
+  await page.getByLabel('I confirmed the sale amount').check();
+  await page.getByLabel('Who confirmed?').fill('Synthetic closing coordinator');
+  await expect(
+    page.getByText('Both dates are the same.', { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByText('Cash-to-close shortfall')).toBeVisible();
+  await page.getByLabel('I verified that funds will be available').check();
+  await expect(page.getByText('Cash remaining after closing')).toBeVisible();
+  await expect(
+    page.getByRole('strong').filter({ hasText: '$70,000' }),
+  ).toBeVisible();
+  await saveDraft(page);
+  await page.getByLabel('Purchase closing date').fill('2027-05-04');
+  await expect(
+    page.getByLabel('I confirmed the sale amount'),
+  ).not.toBeChecked();
+  await expect(
+    page.getByLabel('I verified that funds will be available'),
+  ).toHaveCount(0);
+  await expect(page.getByText('Cash-to-close shortfall')).toBeVisible();
+});
+
+test('missing closing inputs fail publishing without making a client link', async ({
+  page,
+}) => {
+  await startDraft(page, 'Incomplete rehearsal', 'buyer');
+  await saveDraft(page);
+  await expect(
+    page.getByRole('button', { name: 'Publish client plan' }),
+  ).toBeDisabled();
+  await page.getByLabel('Share these financial estimates').check();
+  await page.getByRole('button', { name: 'Publish client plan' }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Enter a purchase closing date and cash to close',
+  );
+  await expect(page.getByLabel('Client link')).toHaveCount(0);
+  await expect(page.getByText('Version 1', { exact: false })).toHaveCount(0);
+});
+
+test('a lost publish response can be recovered without editing the plan or leaving two valid links', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await startDraft(page, 'Lost response rehearsal', 'buyer');
+  await fillFields(page, {
+    'Purchase cash to close': '60000',
+    'Purchase closing date': '2027-02-11',
+  });
+  await saveDraft(page);
+  let oldToken;
+  await page.route(
+    '**/api/deals/*/publish',
+    async (route) => {
+      const committed = await route.fetch();
+      expect(committed.status()).toBe(201);
+      oldToken = (await committed.json()).token;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.getByLabel('Share these financial estimates').check();
+  await page.getByRole('button', { name: 'Publish client plan' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('Client link')).toHaveCount(0);
+  await page.getByRole('button', { name: /Lost response rehearsal/ }).click();
+  await expect(
+    page.getByRole('button', { name: 'Replace client link' }),
+  ).toBeVisible();
+  const link = await shareLink(page, 'Replace client link');
+  const client = await browser.newContext();
+  try {
+    const view = await client.newPage();
+    await view.goto(baseURL + '/#/deal-plan/' + oldToken);
+    await expect(view.getByRole('alert')).toContainText('unavailable');
+    await view.goto(link);
+    await expect(view.getByText('Version 1', { exact: false })).toBeVisible();
+    await expect(view.getByText('Version 2', { exact: false })).toHaveCount(0);
+    await expect(
+      view.getByText('$60,000', { exact: true }).first(),
+    ).toBeVisible();
+  } finally {
+    await client.close();
+  }
+});
+
+test('a stale broker tab cannot silently overwrite a newer saved draft', async ({
+  page,
+  context,
+}) => {
+  await startDraft(page, 'Concurrent rehearsal', 'buyer');
+  await saveDraft(page);
+  const second = await context.newPage();
+  await second.goto('/#/broker');
+  await second.getByRole('button', { name: /Concurrent rehearsal/ }).click();
+  await expect(second.getByLabel('Private deal nickname')).toHaveValue(
+    'Concurrent rehearsal',
+  );
+  await page.getByLabel('Private deal nickname').fill('Saved from first tab');
+  await saveDraft(page);
+  await second.getByLabel('Private deal nickname').fill('Unsaved second tab');
+  await second.getByRole('button', { name: 'Save draft' }).click();
+  await expect(second.getByRole('alert')).toContainText(
+    'draft changed in another tab',
+  );
+  await expect(second.getByLabel('Private deal nickname')).toHaveValue(
+    'Unsaved second tab',
+  );
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: /Saved from first tab/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Unsaved second tab/ }),
+  ).toHaveCount(0);
 });
