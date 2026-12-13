@@ -14,6 +14,7 @@ import { makeBoldTrail } from './boldtrail.mjs';
 import { makeLofty } from './lofty.mjs';
 import { makeMls } from './mls.mjs';
 import { makeZipForm } from './zipform.mjs';
+import { makeDealRoutes } from './deals.mjs';
 import { parseBrokerReport } from '../src/lib/brokerSchema.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -58,9 +59,9 @@ const origin = new URL(
   process.env.BROKER_PUBLIC_ORIGIN ||
     (insecureLocal ? `http://localhost:${port}` : 'https://localhost'),
 );
-if (password.length < 16)
+if ((password && password.length < 16) || (!password && !process.env.DEAL_ACCOUNTS_JSON))
   throw new Error(
-    'Set BROKER_PASSWORD to at least 16 characters before starting the server.',
+    'Configure named deal accounts or set BROKER_PASSWORD to at least 16 characters for legacy reports.',
   );
 if (
   origin.pathname !== '/' ||
@@ -155,6 +156,10 @@ async function body(req) {
   }
 }
 
+const dealRoute = makeDealRoutes(db, {
+  secure: origin.protocol === 'https:', body, json, BadRequest,
+});
+
 const sweep = () => {
   const now = Date.now();
   db.prepare('DELETE FROM sessions WHERE expires<=?').run(now);
@@ -215,6 +220,9 @@ async function api(req, res, pathname) {
   ) {
     return json(res, 403, { error: 'Request origin is not allowed.' });
   }
+  if (/^\/api\/(deals|deal-plans)(?:\/|$)/.test(pathname))
+    return dealRoute(req, res, pathname);
+  if (!password) return json(res, 404, { error: 'Legacy report tools are disabled.' });
   if (method === 'GET' && pathname === '/api/broker/session')
     return json(res, 200, { signedIn: authorized(req) });
   if (method === 'POST' && pathname === '/api/broker/login') {

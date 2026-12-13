@@ -12,6 +12,8 @@ test('desktop agent shares a buyer and seller report; mobile client can read PDF
     page.getByText('Mortgage Calculator', { exact: true }).first(),
   ).toBeVisible();
   await page.getByRole('link', { name: 'Broker workspace' }).click();
+  // The old report flow is now separate from named-account deal data.
+  await page.goto('/#/broker/reports');
   await page
     .getByLabel('Broker password')
     .fill('Example-browser-test-only-key');

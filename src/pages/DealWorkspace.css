@@ -1,0 +1,234 @@
+.deal-work {
+  --deal-bg: #fbfaf6;
+  --deal-ink: #1c2925;
+  --deal-line: #dedfd4;
+  --deal-soft: #edf2e9;
+  --deal-brand: #235447;
+  --deal-alert: #fff2d4;
+  color: var(--deal-ink);
+  line-height: 1.5;
+}
+.deal-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.deal-work h1,
+.deal-work h2 {
+  line-height: 1.14;
+  letter-spacing: -0.035em;
+  font-weight: 750;
+}
+.deal-work h1 {
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  margin: 0.25rem 0 0.5rem;
+}
+.deal-work h2 {
+  font-size: 1.45rem;
+  margin: 0 0 0.75rem;
+}
+.deal-kicker {
+  font-size: 0.75rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+.deal-panel {
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--deal-line);
+  border-radius: 1.05rem;
+  background: var(--deal-bg);
+  min-width: 0;
+}
+.deal-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
+  gap: 1rem;
+  align-items: start;
+}
+.deal-stack,
+.deal-list {
+  display: grid;
+  gap: 1rem;
+}
+.deal-work form {
+  display: grid;
+  gap: 1.15rem;
+}
+.deal-login {
+  max-width: 32rem;
+}
+.deal-work fieldset {
+  min-width: 0;
+  border-top: 1px solid var(--deal-line);
+  padding-top: 0.75rem;
+}
+.deal-work legend {
+  padding-right: 0.4rem;
+  font-weight: 750;
+}
+.deal-fields,
+.deal-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+.deal-work label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  min-width: 0;
+}
+.deal-work input:not([type='checkbox']),
+.deal-work select {
+  border: 1px solid #a6afa5;
+  border-radius: 0.55rem;
+  background: #fff;
+  min-width: 0;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  font-weight: 500;
+  color: var(--deal-ink);
+}
+.deal-work input[type='date'] {
+  min-height: 2.5rem;
+}
+.deal-work .deal-check {
+  display: flex;
+  align-items: flex-start;
+  margin: 0.65rem 0;
+  gap: 0.6rem;
+}
+.deal-work [type='checkbox'] {
+  flex: none;
+  margin-top: 0.25rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--deal-brand);
+}
+.deal-work button {
+  border: 1px solid #a6afa5;
+  border-radius: 0.65rem;
+  padding: 0.5rem 0.85rem;
+  font-weight: 700;
+  background: #fff;
+  width: fit-content;
+  min-height: 2.4rem;
+  cursor: pointer;
+}
+.deal-work button.deal-primary {
+  color: #fff;
+  background: var(--deal-brand);
+  border-color: var(--deal-brand);
+}
+.deal-work button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.deal-work :focus-visible {
+  outline: 3px solid #458274;
+  outline-offset: 2px;
+}
+.deal-work a {
+  color: var(--deal-brand);
+  text-decoration: underline;
+}
+.deal-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+.deal-list button[aria-pressed] {
+  text-align: left;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.deal-list button[aria-pressed='true'] {
+  background: var(--deal-soft);
+  border-color: var(--deal-brand);
+}
+.deal-list small,
+.deal-snapshot,
+.deal-revisions small {
+  display: block;
+  font-size: 0.8rem;
+}
+.deal-money {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.deal-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  margin: 0.8rem 0;
+}
+.deal-metrics > div,
+.deal-notice {
+  background: var(--deal-soft);
+  border-radius: 0.55rem;
+  padding: 0.75rem;
+}
+.deal-metrics strong {
+  display: block;
+  font-size: clamp(1.15rem, 3vw, 1.85rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.deal-metrics span {
+  font-size: 0.83rem;
+}
+.deal-notice {
+  margin: 0.75rem 0;
+}
+.deal-notice[data-issue='true'] {
+  background: var(--deal-alert);
+}
+.deal-ledger div,
+.deal-revisions li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  border-top: 1px solid var(--deal-line);
+  padding: 0.45rem 0;
+}
+.deal-ledger dd {
+  font-weight: 700;
+}
+.deal-revisions {
+  margin-top: 1rem;
+}
+.deal-share {
+  margin: 1rem 0;
+}
+.deal-client {
+  max-width: 46rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  margin: 0 auto;
+}
+@media (min-width: 1024px) {
+  .deal-actions .lg\:hidden {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .deal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 390px) {
+  .deal-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.deal-money-field {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}

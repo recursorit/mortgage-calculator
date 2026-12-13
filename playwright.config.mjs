@@ -2,7 +2,14 @@ import { defineConfig } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
+import { scryptSync } from 'node:crypto';
 
+const credential = (text, byte) => {
+  const salt = Buffer.alloc(16, byte);
+  return (
+    salt.toString('hex') + ':' + scryptSync(text, salt, 64).toString('hex')
+  );
+};
 const origin = 'http://127.0.0.1:4173';
 const db = join(
   mkdtempSync(join(tmpdir(), 'broker-browser-')),
@@ -22,6 +29,10 @@ export default defineConfig({
     command: 'node --import ./tests/fixtures/vendors.mjs server/index.mjs',
     url: origin,
     env: {
+      DEAL_ACCOUNTS_JSON: JSON.stringify({
+        alex: credential('Fake-playwright-alex-password', 1),
+        jordan: credential('Fake-playwright-jordan-password', 2),
+      }),
       BROKER_PASSWORD: 'Example-browser-test-only-key',
       BROKER_ALLOW_HTTP: 'true',
       BROKER_PUBLIC_ORIGIN: origin,

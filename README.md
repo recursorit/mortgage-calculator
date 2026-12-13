@@ -50,3 +50,7 @@ npm run build
 npx playwright install chromium
 npm run test:browser
 ```
+
+## Broker deal workspace
+
+See [the deal workspace guide](arch-docs/DEAL_WORKSPACE.md) for named-account setup, the draft-to-client workflow, and release limitations.

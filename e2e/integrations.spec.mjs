@@ -4,7 +4,7 @@ test('MLS prefill, all three CRM notes, and zipForm PDF with mocked providers', 
   page,
   request,
 }) => {
-  await page.goto('/#/broker');
+  await page.goto('/#/broker/reports');
   await page
     .getByLabel('Broker password')
     .fill('Example-browser-test-only-key');

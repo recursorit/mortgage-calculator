@@ -7,6 +7,7 @@ import { MortgageCalculatorPage } from './pages/MortgageCalculatorPage';
 import { RefinanceBreakEvenPage } from './pages/RefinanceBreakEvenPage';
 import { ScenarioComparisonPage } from './pages/ScenarioComparisonPage';
 import { BrokerWorkspace, SharedReport } from './pages/BrokerWorkspace';
+import { DealWorkspace, SharedDealPlan } from './pages/DealWorkspace';
 
 function SideNav(props: { onNavigate?: () => void }) {
   const onNavigate = props.onNavigate;
@@ -87,6 +88,7 @@ export default function AppRoot() {
       <HashRouter>
         <Routes>
           <Route path="/report/:token" element={<SharedReport />} />
+          <Route path="/deal-plan/:token" element={<SharedDealPlan />} />
           <Route
             path="*"
             element={
@@ -169,6 +171,10 @@ export default function AppRoot() {
                         />
                         <Route
                           path="/broker"
+                          element={<DealWorkspace onOpenNav={openMobileNav} />}
+                        />
+                        <Route
+                          path="/broker/reports"
                           element={
                             <BrokerWorkspace onOpenNav={openMobileNav} />
                           }
