@@ -1,38 +1,60 @@
 # Mortgage Calculator & Broker Workspace
 
-A self-hosted React + TypeScript mortgage calculator and broker reporting pilot. Firebase and Google login are not required or bundled.
+A self-hosted React + TypeScript mortgage calculator and broker deal-planning pilot. Firebase and Google login are not required or bundled.
 
 - **Mortgage tools:** amortization, extra payments, refinance break-even, local saved scenarios, and CSV/PDF exports.
-- **Broker workspace:** compare two homes or financing scenarios, compare two seller offers and estimated net proceeds, and model the next purchase using sale proceeds.
-- **Client reports:** a branded mobile page and matching downloadable PDF, no client account required. Reports are snapshots with an opaque, revocable link. Ordinary reports last 30 days; licensed MLS snapshots default to 24 hours. Publishing does not send the link to anyone.
+- **Broker deal workspace:** plan buyer-only, seller-only, or linked sell-to-buy deals; distinguish confirmed funds from estimated sale proceeds; publish a client version separately from private drafts.
+- **Optional legacy reports:** a branded mobile page and matching downloadable PDF, no client account required. Reports are snapshots with an opaque, revocable link. Ordinary reports last 30 days; licensed MLS snapshots default to 24 hours. Publishing does not send the link to anyone.
 
-## Run locally
+## Quick start: named broker account
 
-Requires Node.js 24+. The broker backend uses built-in SQLite.
+Requires Node.js 24 and Bash. From a fresh checkout, create a local-only config with one named account, `broker`. Choose a unique password of at least 16 characters. The config stores its salted hash, not the password.
 
-```sh
+```bash
+(
+  set -e
+  set -o pipefail
+  umask 077
+  set -o noclobber
+  read -r -s -p 'New broker password (16+ characters): ' password
+  printf '\n'
+  hash=$(printf '%s' "$password" | node server/hash-deal-password.mjs)
+  unset password
+  printf 'DEAL_ACCOUNTS_JSON={"broker":"%s"}\nBROKER_PUBLIC_ORIGIN=http://localhost:3000\nBROKER_ALLOW_HTTP=true\n' "$hash" > .env
+)
+```
+
+The command won't overwrite an existing `.env`. For an existing installation, see the [deal workspace guide](arch-docs/DEAL_WORKSPACE.md) before changing account settings.
+
+```bash
 npm ci
 npm run build
-cp .env.example .env
-# Set BROKER_PASSWORD to a unique random value (e.g. openssl rand -hex 24).
 npm start
 ```
 
-Open http://localhost:3000/#/broker. The calculator is at the home page. `npm run dev` runs only the frontend; use the production build and server above to exercise broker reports.
+Open <http://localhost:3000/#/broker> and sign in as `broker` with the password you chose. The app creates its SQLite database in `./data`. This setup needs neither Firebase nor a shared reports password. `npm run dev` starts the frontend only.
 
-## Self-host behind HTTPS
+## Run with Docker
 
-Run on a dedicated domain or subdomain at the origin root. Set `BROKER_PUBLIC_ORIGIN` to the exact HTTPS origin and turn off `BROKER_ALLOW_HTTP`. Keep `BROKER_PASSWORD` server-side. If running Node on the host, leave it bound to localhost behind your reverse proxy. For Docker:
+Use the named-account `.env` from the quick start. Docker's `--env-file` expects the JSON value without outer shell quotes, as generated above.
 
-```sh
+```bash
 docker build -t broker-calculator .
 docker volume create broker-calculator-data
-# The file supplies BROKER_PASSWORD and the HTTPS BROKER_PUBLIC_ORIGIN.
-docker run --name broker-calculator --env-file /secure/path/broker.env \
+docker run --name broker-calculator --env-file .env \
+  --env HOST=0.0.0.0 --env BROKER_DB_PATH=/app/data/broker.sqlite \
   -p 127.0.0.1:3000:3000 -v broker-calculator-data:/app/data broker-calculator
 ```
 
-Proxy HTTPS to port 3000. Use one app instance with a persistent SQLite volume for the pilot; back it up using SQLite's backup facilities and secure backup access. Do not log full `/api/reports/*` URLs at the proxy, as they include a bearer token. Do not upload the environment file or database. The editor uses a shared secret per deployment; this is **one brokerage per instance**, not a multi-tenant authentication system. Rotate the secret if team access changes; existing editor sessions will stop working, but report links remain valid unless revoked. Clients can forward a report link. Do not include client names, identifiers, or sensitive notes in report labels or terms.
+Use the same URL and account. Run either the host server or the container on port 3000, not both.
+
+## Self-host behind HTTPS
+
+Use a dedicated domain or subdomain at the origin root. Set `BROKER_PUBLIC_ORIGIN` to the exact HTTPS origin and `BROKER_ALLOW_HTTP=false`, then proxy HTTPS to the loopback app port. Keep the env file and SQLite volume private. Run one instance per brokerage for the pilot; named accounts do not make this a multi-tenant service. Back up SQLite and rehearse a restore before using real data. Keep bearer-token paths (`/api/deal-plans/*` and `/api/reports/*`) out of access logs. Anyone holding a client link can open it while active.
+
+## Optional legacy reports
+
+Set a separate, unique `BROKER_PASSWORD` only if you need the shared-password reports and their connectors. Open `/#/broker/reports` for those reports. The password does not grant access to `/#/broker`, and the legacy APIs are disabled if it is unset.
 
 ## Changes from the previous app
 
